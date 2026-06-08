@@ -3,7 +3,7 @@
 A Random Forest pipeline in R for the [DrivenData "Pump it Up: Data Mining the Water Table"](https://www.drivendata.org/competitions/7/pump-it-up-data-mining-the-water-table/) competition. The task is to predict the operating condition of water pumps across Tanzania from a mix of categorical and numerical attributes.
 
 > **Course:** OPIM 390 — Term Project
-> **Authors:** Cem Sarp Takım (32245) · Enes Arkaç (32309)
+> **Authors:** Cem Sarp Takım
 > **Final report:** [`OPIM390_final_report.pdf`](OPIM390_final_report.pdf)
 
 ---
