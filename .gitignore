@@ -1,0 +1,17 @@
+# ---- DrivenData competition data (do not redistribute; see README) ----
+Pump_it_Up_Data_Mining_the_Water_Table_-_Training_set_values.csv
+Pump_it_Up_Data_Mining_the_Water_Table_-_Training_set_labels.csv
+Pump_it_Up_Data_Mining_the_Water_Table_-_Test_set_values.csv
+
+# ---- Generated submission files ----
+submission*.csv
+
+# ---- R session / history artifacts ----
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+*.Rproj
+
+# ---- macOS ----
+.DS_Store
