@@ -22,3 +22,4 @@ __pycache__/
 experiments/oof/
 experiments/log*.txt
 .memsearch/
+catboost_info/
