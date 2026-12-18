@@ -24,3 +24,7 @@ experiments/log*.txt
 .memsearch/
 catboost_info/
 experiments/oof_cache/
+experiments/emb_cache/
+experiments/final.npz
+.claude/
+logs/
