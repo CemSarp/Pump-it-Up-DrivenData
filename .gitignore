@@ -28,3 +28,7 @@ experiments/emb_cache/
 experiments/final.npz
 .claude/
 logs/
+site/eda.json
+report/*.aux
+report/*.log
+report/*.out

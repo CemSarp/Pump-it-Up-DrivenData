@@ -1,0 +1,256 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx,booktabs,amsmath,hyperref,float}
+\graphicspath{{figures/}}
+\setlength{\parskip}{6pt}\setlength{\parindent}{0pt}
+
+\begin{document}
+\begin{titlepage}
+\centering\vspace*{5cm}
+{\huge\bfseries Pump it Up: Data Mining the\\ Water Table\par}\vspace{1.5cm}
+{\Large\bfseries OPIM 390 Project Report, Part II:\\ Model Improvement Study\par}\vspace{2.5cm}
+{\large Cem Sarp Tak{\i}m 32245\par}\vspace{2cm}
+{\large December 19, 2026\par}
+\end{titlepage}
+
+\section{Problem Description}
+This report continues our OPIM 390 project on the DrivenData competition \emph{Pump it Up: Data
+Mining the Water Table}. The task is unchanged: predict, for each of 14,850 Tanzanian waterpoints,
+whether it is \textbf{functional}, \textbf{functional needs repair} or \textbf{non functional}, from
+59,400 labelled examples with categorical attributes (funder, installer, extraction method,
+management, water quantity) and numeric ones (GPS coordinates, height, population, construction
+year). The metric is classification accuracy.
+
+Our first report ended with a tuned random forest in R: 0.8142 five-fold CV accuracy and a
+leaderboard score of 0.8205. The goal of this second part was to find out how far that can be pushed,
+and which family of methods is worth the effort. We compared three approaches on exactly the same
+cross-validation folds, each developed on its own git branch:
+\begin{itemize}
+\item \textbf{Classic machine learning}: more feature engineering, then gradient boosting and random forests.
+\item \textbf{Neural tabular models}: multilayer perceptrons with embeddings, TabM-style ensembles and an FT-Transformer.
+\item \textbf{Language-model features}: a pretrained multilingual text-embedding model (BGE-M3) applied to the free-text name fields.
+\end{itemize}
+The best models of all branches were then combined in one ensemble. The final ensemble reaches
+\textbf{0.8228} cross-validated accuracy.
+
+\section{Exploratory Data Analysis}
+The EDA from Part I still holds; this section repeats the points that shaped the new pipeline and adds the geographic view.
+
+\subsection{Target Distribution and Class Imbalance}
+Figure~\ref{fig:target} shows the labels: 32,259 functional (54.3\%), 22,824 non functional (38.4\%)
+and only 4,317 functional needs repair (7.3\%). A majority-class model scores about 54\%. The minority
+class remains the hardest part of the problem (Section~\ref{sec:cm}).
+\begin{figure}[H]\centering\includegraphics[width=.6\textwidth]{eda_target.png}\caption{Target distribution}\label{fig:target}\end{figure}
+
+\subsection{Hidden Missingness and Data Quality}
+Missing values are mostly hidden in placeholders rather than stored as NA. In the training set,
+34.9\% of rows have \texttt{construction\_year} $=0$, 34.4\% have \texttt{gps\_height} $=0$, 36.0\%
+have \texttt{population} $=0$, 70.1\% have \texttt{amount\_tsh} $=0$ and 3.1\% have a longitude of 0
+(a point in the Atlantic, not in Tanzania). Text fields use ``unknown'', ``none'', ``-'' and ``0'' for missing.
+
+\subsection{High-Cardinality Categorical Features}
+\texttt{wpt\_name} has 37,399 distinct values, \texttt{subvillage} 19,287, \texttt{scheme\_name}
+2,695, \texttt{installer} 2,145, \texttt{ward} 2,092 and \texttt{funder} 1,896. Names are also
+inconsistently spelled: the embedding analysis (Section~\ref{sec:lm}) found clusters such as
+\emph{Hesawa/Hesaw/Heswa} and \emph{Rwssp/Rwsp/Wrssp}.
+
+\subsection{Geography}
+Figure~\ref{fig:map} plots a sample of 6,000 training pumps by status. Failures are clearly clustered
+in space: in the south-eastern regions Lindi and Mtwara 62--64\% of pumps are non functional,
+while in Iringa 78\% and in Arusha 68\% are functional. This pattern motivated the spatial neighbour features of
+Section~\ref{sec:spatial}.
+\begin{figure}[H]\centering\includegraphics[width=.55\textwidth]{eda_map.png}\caption{Sampled training pumps by status (teal functional, yellow needs repair, red non functional)}\label{fig:map}\end{figure}
+
+\subsection{Relationships with Waterpoint Status}
+Water \texttt{quantity} is still the single strongest signal (Figure~\ref{fig:qty}): 97\% of
+``dry'' waterpoints are non functional, against about 28\% of ``enough'' ones. \texttt{waterpoint\_type}
+and \texttt{extraction\_type} show similar shifts; pumps of type ``other'' are mostly broken.
+\begin{figure}[H]\centering\includegraphics[width=.65\textwidth]{eda_quantity.png}\caption{Status share by water quantity}\label{fig:qty}\end{figure}
+
+\subsection{EDA Takeaways for the Pipeline}
+Placeholders must become explicit missing values; invalid coordinates, heights and years should be
+imputed from administrative neighbours rather than a global median; high-cardinality fields carry
+signal but need a representation that does not overfit; and location matters at a finer scale than
+region, which suggested describing each pump's neighbourhood.
+
+\section{Data Preprocessing}
+\subsection{Standardizing missing values and placeholders}
+Train and test are concatenated (label-free steps only). In every text column the tokens
+``0'', ``unknown'', ``none'', ``-'', ``not known'' and empty strings become NA, after trimming whitespace.
+
+\subsection{Hierarchical geographic imputation}
+In Part I invalid coordinates were set to the training median, which puts thousands of pumps at one
+point. We now impute longitude, latitude, \texttt{gps\_height} and \texttt{construction\_year} from
+the mean of valid rows in the same \texttt{ward}, falling back to the \texttt{lga} and then the
+\texttt{region}. Flags \texttt{loc\_invalid}, \texttt{height\_missing} and \texttt{cy\_missing} keep
+the information that the value was imputed. This change alone, together with the count encoding
+below, raised random-forest CV accuracy from 0.8118 to 0.8141 on our Python replica of the R pipeline.
+
+\subsection{Construction year and pump age}
+With imputed years, $\texttt{age} = \texttt{record\_year} - \texttt{construction\_year}$. We also
+keep the recording year, month, day of year and days since the first recording.
+
+\subsection{Skewed numeric variables}
+As before, $\texttt{amount\_log} = \log(1+\texttt{amount\_tsh})$ and
+$\texttt{pop\_log} = \log(1+\texttt{population})$, plus a flag for \texttt{amount\_tsh} $=0$.
+
+\subsection{High-cardinality categorical variables}
+Instead of lumping to the top 20 or 40 levels, every categorical keeps its full set of levels as an
+integer code, and each high-cardinality field also gets a \emph{count encoding} (how many pumps share
+the value, over train and test). Trees can then separate common from rare values without one-off
+levels becoming identifiers. For CatBoost the raw strings are passed as native categorical features.
+
+\section{Feature Engineering and Selection}
+\subsection{Base feature set}
+The base (``rich'') set has 51 columns: imputed coordinates and height with flags, dates and age,
+log amounts, codes for 26 categoricals and count encodings for 7 high-cardinality ones.
+
+\subsection{Label-free spatial neighbour statistics}\label{sec:spatial}
+The most useful new features describe each pump's surroundings \emph{without using labels}, so
+they can be computed once on train and test together without leakage. Coordinates are converted to
+kilometres, and for every pump we compute the distance to the nearest 1 and 5 other pumps, the number
+of pumps within 1 and 5\,km, the number at exactly the same location, the mean construction year and
+height of the 10 and 50 nearest pumps (and the pump's difference from them), and the share of nearby
+pumps that are of gravity type, have ``dry'' quantity, or ``never pay''. Removing this group costs
+XGBoost about 0.2 points of accuracy (0.8181 to 0.8158).
+
+\subsection{Other engineered features}
+Combinations of related categoricals (e.g.\ \texttt{quantity} $\times$ \texttt{waterpoint\_type},
+\texttt{extraction\_type} $\times$ \texttt{waterpoint\_type}) with their counts; normalised and
+truncated funder and installer names; coordinates rotated by 15, 30 and 45 degrees; k-means
+location clusters; and the recording date relative to the region's median. The final set
+(``fe3'') has 146 columns.
+
+\subsection{Features we tested and removed}
+Several ideas lowered accuracy and were dropped:
+\begin{itemize}
+\item \textbf{Target encoding} of high-cardinality fields (computed out-of-fold): 0.8077 vs 0.8141 for RF.
+\item \textbf{Label-based kNN features} (status shares of the nearest training pumps, out-of-fold): 0.8064 for RF; the boosters gained at most 0.1 point.
+\item \textbf{Group aggregates} per ward, LGA, subvillage, funder, installer and scheme: no change.
+\item \textbf{Dense text-embedding dimensions} (Section~\ref{sec:lm}): $-$0.4 to $-$1.0 point for RF.
+\end{itemize}
+The common pattern is that features derived from labels or from very sparse groups add noise that
+outweighs their signal, while label-free descriptions of the neighbourhood generalise.
+
+\section{Model Assessment}
+\subsection{Cross-validation design}
+All experiments use the same split, \texttt{StratifiedKFold(5, shuffle=True, random\_state=42)} on
+the 59,400 training rows, and save their out-of-fold (OOF) class probabilities together with
+test-set probabilities. This makes every number in this report directly comparable and lets any
+set of models be blended afterwards. Anything that uses labels (target encoding, kNN status,
+early stopping) is computed inside the training folds only. Ensemble weights are chosen in a
+\emph{second}, nested 5-fold CV over the OOF predictions (seed 7), so a blend is never scored on the
+rows that chose its weights. Altogether 78 experiments were logged.
+
+\subsection{Approach comparison}
+Table~\ref{tab:branches} summarises the three branches. ``Blend gain'' is the change in nested-CV
+accuracy when a branch's models are added to the pool of earlier models (0.8211 on its own).
+
+\begin{table}[H]\centering
+\begin{tabular}{lccc}\toprule
+Branch & Best single model & CV accuracy & Blend gain \\\midrule
+Classic ML & XGBoost on fe3, 3 seeds, depth 14 & \textbf{0.8186} & \textbf{+0.15 pt} \\
+LM embeddings & CatBoost + BGE-M3 name clusters & 0.8166 & $-$0.01 pt \\
+Neural tabular & MLP, PLR embeddings, 30 seeds & 0.8128 & $-$0.09 pt \\
+\midrule
+Part I (R) & Random forest (ranger) & 0.8142 & \\\bottomrule
+\end{tabular}\caption{Approach comparison on identical folds}\label{tab:branches}\end{table}
+
+\begin{figure}[H]\centering\includegraphics[width=.72\textwidth]{leaderboard.png}
+\caption{Top 25 experiments by CV accuracy, coloured by branch (dashed line: Part I R model)}\label{fig:lb}\end{figure}
+
+\subsection{Classic machine learning}
+On the fe3 features XGBoost (learning rate 0.02, depth 12 to 14, column sample 0.5 to 0.7, 500 to
+1000 rounds) reached 0.8179 with one seed and 0.8186 with three. Random forests with 1000 trees and
+\texttt{max\_features} 12 reached 0.8166--0.8168, and CatBoost with native categoricals 0.8164--0.8168
+(learning rates above 0.08 were worse). LightGBM and ExtraTrees trailed by 0.2 to 0.9 points.
+
+\subsection{Neural tabular models}
+An MLP with entity embeddings for every categorical (levels seen fewer than 20 times share one
+id), periodic (PLR) embeddings for numeric columns, a 15-epoch one-cycle schedule and label smoothing
+of 0.05 reached about 0.803 per seed. Averaging 30 seeds raised this to 0.8128. A TabM-style ensemble
+(0.8083) and an FT-Transformer (0.8016 with 5 seeds) were slower and not better. The MLP's
+predictions agree with RF and CatBoost on 93\% of rows, about as often as RF and CatBoost agree with
+each other, so it adds no diversity and the blends give it zero weight.
+
+\subsection{Language-model features}\label{sec:lm}
+BGE-M3 (int8 ONNX, CPU) embedded the 68,525 distinct lower-cased strings of the seven name fields in
+2.6 minutes. We tried SVD projections of the embeddings, clusters of near-duplicate names (cosine
+similarity above 0.85--0.90), zero-shot similarity to types such as school, clinic or church, and an
+embedding of each row written as a sentence. The clusters are linguistically sensible, but trees
+already exploit the raw codes and counts: the best result, CatBoost with cluster ids as extra
+categoricals, scored 0.8166 against 0.8161 without them, within fold noise.
+
+\subsection{Ensembling}
+The final ensemble uses greedy forward selection with replacement (Caruana et al., 2004) over 13
+candidate models: at every step it adds the model whose inclusion most improves the accuracy of the
+averaged probabilities, and weights are selection counts. We also tested a per-class rescaling of
+probabilities before the argmax and a logistic-regression stack; neither beat the plain weighted
+average out of sample, so they are not used. Table~\ref{tab:climb} shows how accuracy developed.
+
+\begin{table}[H]\centering
+\begin{tabular}{lc}\toprule
+Step & CV accuracy \\\midrule
+Part I: R random forest & 0.8142 \\
+Python replica of the R pipeline & 0.8118 \\
++ geo imputation, full codes, count encoding & 0.8141 \\
++ random-forest tuning & 0.8155 \\
+RF + CatBoost + LightGBM blend (earlier models) & 0.8206 \\
+XGBoost on fe3 features (single model) & 0.8186 \\
+\textbf{Final hill-climbed ensemble} & \textbf{0.8228} \\\bottomrule
+\end{tabular}\caption{Progression of cross-validated accuracy}\label{tab:climb}\end{table}
+
+\section{Results}
+\subsection{Final model}
+The ensemble keeps 8 of the 13 candidates. Weights: CatBoost with kNN features (earlier, 17\%),
+R-replica random forest (17\%), XGBoost on fe3 (17\%), CatBoost on fe3 (17\%), LightGBM (8\%),
+random forest on fe3 (8\%), CatBoost on fe3 with learning rate 0.04 (8\%) and CatBoost with BGE-M3
+name clusters (8\%). Nested-CV accuracy is \textbf{0.8228}, +0.86 points over the Part I model and
++0.22 points over the earlier blend. Each member is refit on all training rows (or averaged over
+fold models) to predict the test set, and the weighted probabilities give
+\texttt{submission\_final.csv}.
+
+\subsection{Feature importance}
+Figure~\ref{fig:imp} shows gain importance in the XGBoost member. \texttt{loc\_invalid} and the
+\texttt{quantity} $\times$ \texttt{waterpoint\_type} combination lead, followed by the number of pumps
+at the same location (\texttt{sp\_same\_loc}), \texttt{quantity}, and the flag for a zero
+\texttt{amount\_tsh}. \texttt{loc\_invalid} ranks high mainly for the minority class: 21\% of pumps
+with invalid coordinates need repair, against 7\% overall. Several spatial
+neighbour features also appear further down the list.
+\begin{figure}[H]\centering\includegraphics[width=.68\textwidth]{importance.png}\caption{Top 15 features by gain (XGBoost on fe3)}\label{fig:imp}\end{figure}
+
+\subsection{Diagnostics using the OOF confusion matrix}\label{sec:cm}
+Figure~\ref{fig:cm} uses the ensemble's out-of-fold predictions. Recall is 91.5\% for functional,
+78.8\% for non functional and 31.9\% for functional needs repair (Part I: 32.6\%; the ensemble finds
+slightly fewer of them but raises precision for that class from 62\% to 65\%). Most of the remaining errors
+are needs-repair pumps predicted as functional (2,342) and non functional pumps predicted as
+functional (4,603): many broken pumps have records indistinguishable from working ones.
+\begin{figure}[H]\centering\includegraphics[width=.55\textwidth]{confusion.png}\caption{Confusion matrix of the final ensemble (OOF)}\label{fig:cm}\end{figure}
+
+\subsection{Test performance (DrivenData submission)}
+The test labels are hidden, so the real test score comes from uploading
+\texttt{submission\_final.csv} to DrivenData. In Part I the leaderboard score (0.8205) was 0.6 points
+above the CV score (0.8142); if the same relationship holds, the new ensemble should land around
+0.826--0.828. [Leaderboard score to be added after submission.]
+
+\subsection{Final conclusion}
+Comparing three families of methods on identical folds gave a clear answer for this dataset:
+careful, label-free feature engineering with gradient-boosted trees is what moves accuracy, and
+blending diverse tree models adds the rest. Neural networks came within 0.6 points of the best trees
+but made the same mistakes, and language-model embeddings, while good at cleaning messy names, added
+nothing the trees could not already see. The final ensemble reaches 0.8228 CV accuracy, against
+0.8142 for our Part I model. The ``functional needs repair'' class remains the main weakness.
+
+\appendix
+\section{Reproducing the results}
+All code is in the \texttt{experiments/} folder of the repository; \texttt{pipeline.sh} reruns every
+member of the candidate pool, the ensemble, the website data and this report's figures
+(about 2.5 hours on 16 CPU cores).
+\begin{verbatim}
+uv venv -p 3.12 .venv && uv pip install -p .venv -r requirements.txt
+./pipeline.sh
+\end{verbatim}
+\end{document}

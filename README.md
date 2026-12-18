@@ -31,6 +31,27 @@ The central challenge is data quality: many **high-cardinality categorical** fie
 
 The model is strongest on `functional` and `non functional`; the minority `functional needs repair` class is the hardest (most errors get confused with `functional`), consistent with the class imbalance.
 
+### Part II: model improvement study (Python)
+
+Three approaches were compared on identical 5-fold CV (one branch each: `swarm/classic-ml`, `swarm/deep-tabular`, `swarm/lm-embeddings`), then blended.
+
+| Approach | Best single model | CV acc |
+| --- | --- | --- |
+| Classic ML (label-free spatial features + XGBoost/RF/CatBoost) | XGBoost, 3 seeds | **0.8186** |
+| LM embeddings (BGE-M3 name clusters) | CatBoost | 0.8166 |
+| Neural tabular (MLP + PLR embeddings, 30 seeds) | MLP | 0.8128 |
+| **Final hill-climbed ensemble** (8 tree models) | | **0.8228** (nested CV) |
+
+- Report: [report/report.pdf](report/report.pdf) (same structure as `OPIM390_final_report.pdf`)
+- Interactive site: open [site/index.html](site/index.html) in a browser
+- Full experiment logs: `experiments/RESULTS*.md`, `experiments/results*.csv`
+- Reproduce everything (writes `submission_final.csv`, site data, report figures):
+
+```bash
+uv venv -p 3.12 .venv && uv pip install -p .venv -r requirements.txt
+./pipeline.sh
+```
+
 ---
 
 ## Repository layout
