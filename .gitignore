@@ -15,3 +15,10 @@ submission*.csv
 
 # ---- macOS ----
 .DS_Store
+
+# ---- Python experiments ----
+.venv/
+__pycache__/
+experiments/oof/
+experiments/log*.txt
+.memsearch/
