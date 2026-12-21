@@ -1,10 +1,12 @@
 # Pump it Up: Data Mining the Water Table
 
-A Random Forest pipeline in R for the [DrivenData "Pump it Up: Data Mining the Water Table"](https://www.drivendata.org/competitions/7/pump-it-up-data-mining-the-water-table/) competition. The task is to predict the operating condition of water pumps across Tanzania from a mix of categorical and numerical attributes.
+A Random Forest pipeline in R (Part I) and a Python model-improvement study with a tree ensemble (Part II) for the [DrivenData "Pump it Up: Data Mining the Water Table"](https://www.drivendata.org/competitions/7/pump-it-up-data-mining-the-water-table/) competition. The task is to predict the operating condition of water pumps across Tanzania from a mix of categorical and numerical attributes.
 
 > **Course:** OPIM 390 — Term Project
 > **Authors:** Cem Sarp Takım
-> **Final report:** [`OPIM390_final_report.pdf`](OPIM390_final_report.pdf)
+> **Final report (Part I):** [`OPIM390_final_report.pdf`](OPIM390_final_report.pdf)
+> **Part II report:** [`report/report.pdf`](report/report.pdf)
+> **Results site:** https://cemsarp.github.io/Pump-it-Up-DrivenData/
 
 ---
 
@@ -31,19 +33,53 @@ The central challenge is data quality: many **high-cardinality categorical** fie
 
 The model is strongest on `functional` and `non functional`; the minority `functional needs repair` class is the hardest (most errors get confused with `functional`), consistent with the class imbalance.
 
+### Part II: model improvement study (Python)
+
+Three approaches were compared on identical 5-fold CV (one branch each: `swarm/classic-ml`, `swarm/deep-tabular`, `swarm/lm-embeddings`), then blended.
+
+| Approach | Best single model | CV acc |
+| --- | --- | --- |
+| Classic ML (label-free spatial features + XGBoost/RF/CatBoost) | XGBoost, 3 seeds | **0.8186** |
+| LM embeddings (BGE-M3 name clusters) | CatBoost | 0.8166 |
+| Neural tabular (MLP + PLR embeddings, 30 seeds) | MLP | 0.8128 |
+| **Final hill-climbed ensemble** (8 tree models) | | **0.8228** (nested CV) |
+
+- Report: [report/report.pdf](report/report.pdf) (same structure as `OPIM390_final_report.pdf`)
+- Interactive site: https://cemsarp.github.io/Pump-it-Up-DrivenData/ (source: [site/index.html](site/index.html), a single self-contained file)
+- Full experiment logs: `experiments/RESULTS*.md`, `experiments/results*.csv`
+- Reproduce everything (writes `submission_final.csv`, site data, report figures):
+
+```bash
+uv venv -p 3.12 .venv && uv pip install -p .venv -r requirements.txt
+./pipeline.sh
+```
+
 ---
 
 ## Repository layout
 
 ```
 .
-├── Project_final.R            # End-to-end pipeline (EDA → preprocessing → tuning → model → submission)
-├── OPIM390_final_report.pdf   # Written report (problem, EDA, methodology, results)
+├── Project_final.R            # Part I: end-to-end R pipeline (EDA → preprocessing → tuning → model → submission)
+├── OPIM390_final_report.pdf   # Part I report
+├── pipeline.sh                # Part II: rebuilds every ensemble member, the ensemble, site data and report figures
+├── requirements.txt           # Python dependencies (pinned)
+├── experiments/
+│   ├── pump.py                # shared CV harness, base/rich features, earlier RF/XGB/LGB/CatBoost models
+│   ├── classic.py             # classic ML branch: label-free spatial + combo features (fe3), XGB/RF/CatBoost
+│   ├── deep.py                # neural branch: MLP + PLR embeddings, TabM-style, FT-Transformer (PyTorch)
+│   ├── lm.py                  # LM branch: BGE-M3 embeddings of name fields, SVD, name clusters
+│   ├── ensemble.py            # Caruana hill-climbing ensemble with nested CV → submission_final.csv
+│   ├── eda.py, build_site.py  # EDA numbers, site data and report figures
+│   ├── blend.py, tune.py, classic_blend.py   # earlier blending / tuning helpers
+│   └── RESULTS*.md, results*.csv, ensemble.json   # logged CV scores of all 78 experiments
+├── site/index.html            # interactive results site (published via GitHub Pages)
+├── report/report.tex, report.pdf, figures/   # Part II report
 ├── README.md
 └── .gitignore
 ```
 
-The raw competition CSVs and generated `submission*.csv` files are **not** committed (see [Data](#data) below).
+The raw competition CSVs, generated `submission*.csv` files and model probability caches (`experiments/oof/`) are **not** committed (see [Data](#data) below).
 
 ## Data
 
