@@ -233,8 +233,25 @@ functional (4,603): many broken pumps have records indistinguishable from workin
 \subsection{Test performance (DrivenData submission)}
 The test labels are hidden, so the real test score comes from uploading
 \texttt{submission\_final.csv} to DrivenData. In Part I the leaderboard score (0.8205) was 0.6 points
-above the CV score (0.8142); if the same relationship holds, the new ensemble should land around
-0.826--0.828. [Leaderboard score to be added after submission.]
+above the CV score (0.8142). Two files were uploaded on 21 December 2026:
+\begin{itemize}
+\item \texttt{submission\_final.csv}, the ensemble as described: \textbf{0.8309} (rank 42).
+\item \texttt{submission\_final\_coordcopy.csv}: the same predictions, except that a test pump at exactly the
+same coordinates as training pumps that all share one label takes that label. On the training set,
+138 pumps share coordinates with another one and the copy rule is right for all 138 in leave-one-out.
+34 test pumps match and 3 predictions change: \textbf{0.8311} (rank 38).
+\end{itemize}
+The leaderboard is 0.8 points above CV this time (Part I: 0.6), and the gain over Part I is
+1.06 points on the leaderboard against 0.86 in CV.
+
+\subsection{Is 0.85 reachable?}
+The best documented public solution (rank 6) scores 0.8304 on the leaderboard with 0.8242 CV, the same
+level as ours. Its CatBoost run with a 0.8501 CV was never submitted: its target-encoded columns used each
+row's own label. We reproduced this trap: XGBoost on our features scores 0.8152 CV, and 0.9426 when six
+name columns are target-encoded on all training rows before the folds are split. We also rebuilt that
+solution's main ideas on our folds (frequency-encoded random forest 0.8121, Optuna-tuned XGBoost 0.8164,
+XGBoost with fold-safe neighbour label rates 0.8165); added to the ensemble or stacked, they give 0.8222 to
+0.8231, within noise of 0.8228. We found no honest route to 0.84 or above.
 
 \subsection{Final conclusion}
 Comparing three families of methods on identical folds gave a clear answer for this dataset:
