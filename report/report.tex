@@ -33,8 +33,9 @@ cross-validation folds, each developed on its own git branch:
 \item \textbf{Neural tabular models}: multilayer perceptrons with embeddings, TabM-style ensembles and an FT-Transformer.
 \item \textbf{Language-model features}: a pretrained multilingual text-embedding model (BGE-M3) applied to the free-text name fields.
 \end{itemize}
-The best models of all branches were then combined in one ensemble. The final ensemble reaches
-\textbf{0.8228} cross-validated accuracy.
+The best models of all branches were then combined in one ensemble. The hill-climbed ensemble reaches
+\textbf{0.8228} cross-validated accuracy; with extra seeds and a logistic-regression stack the final
+submission reaches 0.8232 CV and \textbf{0.8325 on the DrivenData leaderboard, rank 8 of 8,776}.
 
 \section{Exploratory Data Analysis}
 The EDA from Part I still holds; this section repeats the points that shaped the new pipeline and adds the geographic view.
@@ -241,8 +242,20 @@ same coordinates as training pumps that all share one label takes that label. On
 138 pumps share coordinates with another one and the copy rule is right for all 138 in leave-one-out.
 34 test pumps match and 3 predictions change: \textbf{0.8311} (rank 38).
 \end{itemize}
-The leaderboard is 0.8 points above CV this time (Part I: 0.6), and the gain over Part I is
-1.06 points on the leaderboard against 0.86 in CV.
+A last round (22 December) added more seeds (XGBoost $\times$6 seeds: 0.8191 CV, the best single model;
+random forest $\times$4; one more CatBoost) and combined the resulting 16-model pool in three ways, all with
+the coordinate copy. Pseudo-labelling (adding confident test predictions as training rows, checked per fold)
+and copying labels from near-duplicate pumps 10--200\,m apart were also tested and gave no gain.
+\begin{center}\begin{tabular}{lcc}\toprule
+Blend of the 16-model pool & Nested CV & Leaderboard \\\midrule
+Hill climbing & 0.8227 & 0.8310 \\
+Plain average of 10 tree models & 0.8231 & 0.8312 \\
+\textbf{Logistic-regression stack on log-probabilities} & \textbf{0.8232} & \textbf{0.8325} (rank 8) \\\bottomrule
+\end{tabular}\end{center}
+The three blends tie in CV, so the 0.0015 spread on the leaderboard (about 20 test pumps) is mostly luck;
+each file was uploaded once and nothing was tuned on the leaderboard. In CV the stack finds slightly more
+needs-repair pumps (recall 33.0\% vs 31.8\% for hill climbing). The leaderboard is 0.6--0.9 points above CV
+in both parts, and the final gain over Part I is 1.20 points on the leaderboard against 0.90 in CV.
 
 \subsection{Is 0.85 reachable?}
 The best documented public solution (rank 6) scores 0.8304 on the leaderboard with 0.8242 CV, the same
@@ -251,15 +264,15 @@ row's own label. We reproduced this trap: XGBoost on our features scores 0.8152 
 name columns are target-encoded on all training rows before the folds are split. We also rebuilt that
 solution's main ideas on our folds (frequency-encoded random forest 0.8121, Optuna-tuned XGBoost 0.8164,
 XGBoost with fold-safe neighbour label rates 0.8165); added to the ensemble or stacked, they give 0.8222 to
-0.8231, within noise of 0.8228. We found no honest route to 0.84 or above.
+0.8231, within noise of 0.8228. We found no honest route to 0.84 or above; the leaderboard's \#1 is 0.8335.
 
 \subsection{Final conclusion}
 Comparing three families of methods on identical folds gave a clear answer for this dataset:
 careful, label-free feature engineering with gradient-boosted trees is what moves accuracy, and
 blending diverse tree models adds the rest. Neural networks came within 0.6 points of the best trees
 but made the same mistakes, and language-model embeddings, while good at cleaning messy names, added
-nothing the trees could not already see. The final ensemble reaches 0.8228 CV accuracy, against
-0.8142 for our Part I model. The ``functional needs repair'' class remains the main weakness.
+nothing the trees could not already see. The final stacked ensemble reaches 0.8232 CV accuracy and
+0.8325 on the leaderboard (rank 8 of 8,776), against 0.8142 and 0.8205 for our Part I model. The ``functional needs repair'' class remains the main weakness.
 
 \appendix
 \section{Reproducing the results}

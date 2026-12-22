@@ -32,3 +32,4 @@ site/eda.json
 report/*.aux
 report/*.log
 report/*.out
+experiments/variant_*.npz
