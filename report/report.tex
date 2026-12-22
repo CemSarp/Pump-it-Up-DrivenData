@@ -138,12 +138,12 @@ outweighs their signal, while label-free descriptions of the neighbourhood gener
 
 \section{Model Assessment}
 \subsection{Cross-validation design}
-All experiments use the same split, \texttt{StratifiedKFold(5, shuffle=True, random\_state=42)} on
+All experiments use the same stratified 5-fold split on
 the 59,400 training rows, and save their out-of-fold (OOF) class probabilities together with
 test-set probabilities. This makes every number in this report directly comparable and lets any
 set of models be blended afterwards. Anything that uses labels (target encoding, kNN status,
 early stopping) is computed inside the training folds only. Ensemble weights are chosen in a
-\emph{second}, nested 5-fold CV over the OOF predictions (seed 7), so a blend is never scored on the
+\emph{second}, nested 5-fold CV over the OOF predictions, so a blend is never scored on the
 rows that chose its weights. Altogether 78 experiments were logged.
 
 \subsection{Approach comparison}
@@ -274,13 +274,4 @@ but made the same mistakes, and language-model embeddings, while good at cleanin
 nothing the trees could not already see. The final stacked ensemble reaches 0.8232 CV accuracy and
 0.8325 on the leaderboard (rank 8 of 8,776), against 0.8142 and 0.8205 for our Part I model. The ``functional needs repair'' class remains the main weakness.
 
-\appendix
-\section{Reproducing the results}
-All code is in the \texttt{experiments/} folder of the repository; \texttt{pipeline.sh} reruns every
-member of the candidate pool, the ensemble, the website data and this report's figures
-(about 2.5 hours on 16 CPU cores).
-\begin{verbatim}
-uv venv -p 3.12 .venv && uv pip install -p .venv -r requirements.txt
-./pipeline.sh
-\end{verbatim}
 \end{document}
